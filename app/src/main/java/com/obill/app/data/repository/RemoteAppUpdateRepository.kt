@@ -31,7 +31,20 @@ class RemoteAppUpdateRepository(
 
         val headers = buildMap {
             if (updateCheckToken.isNotBlank()) {
-                put("PRIVATE-TOKEN", updateCheckToken)
+                val isGithub = updateCheckUrl.contains("github", ignoreCase = true) ||
+                    updateCheckUrl.contains("raw.githubusercontent.com", ignoreCase = true)
+                when {
+                    // Jangan kirim token GitLab/PAT lain ke GitHub — GitHub membalas 404.
+                    isGithub && (
+                        updateCheckToken.startsWith("ghp_") ||
+                            updateCheckToken.startsWith("github_pat_") ||
+                            updateCheckToken.startsWith("gho_")
+                        ) -> put("Authorization", "Bearer $updateCheckToken")
+                    !isGithub -> put("PRIVATE-TOKEN", updateCheckToken)
+                    else -> {
+                        // Repo GitHub publik: tanpa Authorization.
+                    }
+                }
             }
         }
         return fetchText(updateCheckUrl, headers).mapCatching { body ->
@@ -102,7 +115,8 @@ class RemoteAppUpdateRepository(
 
     private fun parseAsPlainText(body: String): Parsed? {
         val latest = body.lineSequence().firstOrNull()?.trim().orEmpty()
-        if (latest.isBlank()) return null
+        if (latest.isBlank() || latest.startsWith("{") || latest.startsWith("[")) return null
+        if (!latest.any { it.isDigit() }) return null
         return Parsed(latestVersion = latest, forceUpdate = true, updateUrl = null, releaseNotes = null)
     }
 
@@ -113,22 +127,32 @@ class RemoteAppUpdateRepository(
         this[key]?.jsonPrimitive?.booleanOrNull
 
     /**
-     * Fallback URL download APK dari repository GitLab jika response update tidak mengirim update_url.
-     * Contoh transform:
-     * .../updates%2Flatest-version.txt/raw?ref=main -> .../updates%2Fapp-release.apk/raw?ref=main
+     * Fallback URL download APK jika response update tidak mengirim update_url.
+     * Mendukung GitHub raw dan GitLab repository files API.
      */
     private fun fallbackRepoApkUrl(): String? {
         val source = updateCheckUrl.trim()
         if (source.isBlank()) return null
 
-        val replaced = source.replace("updates%2Flatest-version.txt", "updates%2Fapp-release.apk")
-        if (replaced == source) return null
+        val replaced = when {
+            source.contains("updates/latest-version.txt") ->
+                source.replace("updates/latest-version.txt", "updates/app-release.apk")
+            source.contains("updates%2Flatest-version.txt") ->
+                source.replace("updates%2Flatest-version.txt", "updates%2Fapp-release.apk")
+            else -> return null
+        }
 
-        return appendPrivateTokenQuery(replaced, updateCheckToken)
+        return appendAuthQuery(replaced, updateCheckToken)
     }
 
-    private fun appendPrivateTokenQuery(url: String, token: String): String {
+    private fun appendAuthQuery(url: String, token: String): String {
         if (token.isBlank()) return url
+        // GitHub raw biasanya cukup header Authorization; query token tidak dipakai.
+        if (url.contains("github", ignoreCase = true) ||
+            url.contains("raw.githubusercontent.com", ignoreCase = true)
+        ) {
+            return url
+        }
         if (url.contains("private_token=")) return url
         val separator = if (url.contains("?")) "&" else "?"
         return "$url${separator}private_token=$token"

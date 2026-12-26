@@ -1,8 +1,10 @@
 package com.obill.app.data.repository
 
+import com.obill.app.data.local.DeviceCacheStore
+import com.obill.app.data.local.PaketPriceCacheStore
 import com.obill.app.data.remote.ApiMessageResponse
 import com.obill.app.data.remote.DashboardData
-import com.obill.app.data.remote.DeviceDto
+import com.obill.app.data.remote.DevicesData
 import com.obill.app.data.remote.HistoryEnvelope
 import com.obill.app.data.remote.HistoryQuotaRequest
 import com.obill.app.data.remote.LaporanData
@@ -16,15 +18,29 @@ import com.obill.app.data.remote.SaldoTopupHistoryEnvelope
 import com.obill.app.data.remote.SellerApi
 import com.obill.app.data.remote.SubmitSaleRequest
 import com.obill.app.data.remote.SubmitSaleResponse
+import com.obill.app.data.remote.UpdateProfileEnvelope
+import com.obill.app.data.remote.UpdateProfileRequest
 import com.obill.app.data.remote.isPdfContent
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
+import retrofit2.Response
 import java.io.File
 import java.io.FileOutputStream
 
+data class UpdateProfileResult(
+    val message: String,
+    val updatedFields: List<String>,
+    val data: ProfileData,
+)
 class SellerRepository(
     private val api: SellerApi,
     private val json: Json,
+    private val paketPriceCache: PaketPriceCacheStore,
+    private val deviceCache: DeviceCacheStore,
     /** Field `receipt_url` dari GET api/seller/receipt — sumber utama unduh PDF (API_SELLER.md). */
     private val downloadReceiptPdfFromReceiptUrl: suspend (String, File) -> Result<File>,
     /** Hanya dipakai jika unduh dari receipt_url tidak menghasilkan file PDF valid. */
@@ -37,30 +53,102 @@ class SellerRepository(
         res.data ?: error("Data kosong")
     }
 
-    suspend fun paket(): Result<PaketData> = runCatching {
-        val res = api.paket()
-        if (!res.success) error(res.message ?: "Gagal memuat paket")
-        res.data ?: error("Data kosong")
+    /**
+     * Ambil paket dari API dan simpan ke cache lokal.
+     * Jika [allowCacheFallback] dan jaringan gagal, kembalikan cache.
+     */
+    suspend fun paket(allowCacheFallback: Boolean = true): Result<PaketData> {
+        val remote = runCatching {
+            val res = api.paket()
+            if (!res.success) error(res.message ?: "Gagal memuat paket")
+            res.data ?: error("Data kosong")
+        }
+        remote.getOrNull()?.let { data ->
+            runCatching { paketPriceCache.save(data) }
+            return Result.success(data)
+        }
+        if (!allowCacheFallback) {
+            return Result.failure(remote.exceptionOrNull() ?: IllegalStateException("Gagal memuat paket"))
+        }
+        val cached = paketPriceCache.load()
+        return if (cached != null) {
+            Result.success(cached)
+        } else {
+            Result.failure(remote.exceptionOrNull() ?: IllegalStateException("Gagal memuat paket"))
+        }
     }
 
-    suspend fun devices(): Result<List<DeviceDto>> = runCatching {
-        val res = api.devices()
-        if (!res.success) error(res.message ?: "Gagal memuat perangkat")
-        res.data
+    /** Snapshot cache harga/paket tanpa memanggil jaringan. */
+    suspend fun cachedPaket(): PaketData? = paketPriceCache.load()
+
+    /**
+     * Paksa unduh ulang paket/harga dari API dan tulis cache.
+     * Dipakai sinkronisasi berkala (WorkManager) dan splash.
+     */
+    suspend fun refreshPaketCache(): Result<PaketData> = runCatching {
+        val res = api.paket()
+        if (!res.success) error(res.message ?: "Gagal memuat paket")
+        val data = res.data ?: error("Data kosong")
+        paketPriceCache.save(data)
+        data
+    }
+
+    suspend fun paketCacheLastSyncedAtMillis(): Long? = paketPriceCache.lastSyncedAtMillis()
+
+    suspend fun devices(allowCacheFallback: Boolean = true): Result<DevicesData> {
+        val remote = runCatching {
+            val res = api.devices()
+            if (!res.success) error(res.message ?: "Gagal memuat perangkat")
+            res.data ?: error("Data kosong")
+        }
+        remote.getOrNull()?.let { data ->
+            cacheDevicesData(data)
+            return Result.success(data)
+        }
+        if (!allowCacheFallback) {
+            return Result.failure(
+                remote.exceptionOrNull() ?: IllegalStateException("Gagal memuat perangkat"),
+            )
+        }
+        val cachedDevice = deviceCache.load().firstOrNull()
+        val preferredId = deviceCache.preferredDeviceId()
+        return if (cachedDevice != null || !preferredId.isNullOrBlank()) {
+            Result.success(
+                DevicesData(
+                    sellerDeviceId = preferredId,
+                    sellerAllLocations = preferredId == "Semua lokasi",
+                    canTransact = !preferredId.isNullOrBlank(),
+                    device = cachedDevice,
+                ),
+            )
+        } else {
+            Result.failure(remote.exceptionOrNull() ?: IllegalStateException("Gagal memuat perangkat"))
+        }
+    }
+
+    private suspend fun cacheDevicesData(data: DevicesData) {
+        data.device?.let { device ->
+            runCatching { deviceCache.save(listOf(device)) }
+        }
+        data.sellerDeviceId?.trim()?.takeIf { it.isNotEmpty() }?.let { id ->
+            runCatching { deviceCache.savePreferredDeviceId(id) }
+        }
+    }
+
+    suspend fun cachedPreferredDeviceId(): String? = deviceCache.preferredDeviceId()
+
+    suspend fun rememberPreferredDeviceId(deviceId: String) {
+        deviceCache.savePreferredDeviceId(deviceId)
     }
 
     suspend fun submitSale(
         paketId: Int,
-        deviceId: String,
         noWa: String,
-        kodeVoucher: String,
     ): Result<SubmitSaleResponse> = runCatching {
         api.submitSale(
             SubmitSaleRequest(
                 paketId = paketId,
-                deviceId = deviceId,
                 noWa = noWa,
-                kodeVoucher = kodeVoucher,
             ),
         ).also {
             if (!it.success) error(it.message ?: "Transaksi gagal")
@@ -136,7 +224,110 @@ class SellerRepository(
     suspend fun profile(): Result<ProfileData> = runCatching {
         val res = api.profile()
         if (!res.success) error(res.message ?: "Gagal memuat profil")
-        res.data ?: error("Data kosong")
+        val data = res.data ?: error("Data kosong")
+        data.deviceId?.takeIf { it.isNotBlank() }?.let { deviceCache.savePreferredDeviceId(it) }
+        data
+    }
+
+    /**
+     * Update profil seller (nama, HP, dan/atau password).
+     * Kirim hanya field yang berubah; jangan sertakan email.
+     */
+    suspend fun updateProfile(
+        name: String? = null,
+        hp: String? = null,
+        password: String? = null,
+        currentPassword: String? = null,
+    ): Result<UpdateProfileResult> = runCatching {
+        if (name == null && hp == null && password == null) {
+            error("Tidak ada data yang diubah. Kirim minimal salah satu: name, hp, password.")
+        }
+        val response = api.updateProfile(
+            UpdateProfileRequest(
+                name = name,
+                hp = hp,
+                password = password,
+                currentPassword = currentPassword,
+            ),
+        )
+        val envelope = parseUpdateProfileEnvelope(response)
+        if (!envelope.success) {
+            error(envelope.message ?: "Gagal memperbarui profil")
+        }
+        val data = envelope.data ?: error("Data profil kosong")
+        data.deviceId?.takeIf { it.isNotBlank() }?.let { deviceCache.savePreferredDeviceId(it) }
+        UpdateProfileResult(
+            message = envelope.message ?: "Profil berhasil diperbarui.",
+            updatedFields = envelope.updatedFields,
+            data = data,
+        )
+    }
+
+    /**
+     * Upload foto profil (multipart field `photo`). File JPEG/PNG/WEBP, maks 5 MB.
+     */
+    suspend fun updateProfilePhoto(
+        imageBytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+    ): Result<UpdateProfileResult> = runCatching {
+        if (imageBytes.isEmpty()) error("File foto kosong.")
+        if (imageBytes.size > 5 * 1024 * 1024) {
+            error("Ukuran foto melebihi 5 MB.")
+        }
+        val fileBody = imageBytes.toRequestBody(mimeType.toMediaTypeOrNull() ?: "image/jpeg".toMediaType())
+        val multipart = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("photo", fileName, fileBody)
+            .build()
+        val response = api.updateProfilePhoto(multipart)
+        parseProfileMutationResponse(response, fallbackMessage = "Foto profil berhasil diunggah.")
+    }
+
+    /** Reset foto profil ke default (`remove_photo=1`). */
+    suspend fun removeProfilePhoto(): Result<UpdateProfileResult> = runCatching {
+        val multipart = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("remove_photo", "1")
+            .build()
+        val response = api.updateProfilePhoto(multipart)
+        parseProfileMutationResponse(response, fallbackMessage = "Foto profil berhasil dihapus.")
+    }
+
+    private suspend fun parseProfileMutationResponse(
+        response: Response<UpdateProfileEnvelope>,
+        fallbackMessage: String,
+    ): UpdateProfileResult {
+        val envelope = parseUpdateProfileEnvelope(response)
+        if (!envelope.success) {
+            error(envelope.message ?: "Gagal memperbarui foto profil")
+        }
+        val data = envelope.data ?: error("Data profil kosong")
+        data.deviceId?.takeIf { it.isNotBlank() }?.let { deviceCache.savePreferredDeviceId(it) }
+        return UpdateProfileResult(
+            message = envelope.message ?: fallbackMessage,
+            updatedFields = envelope.updatedFields,
+            data = data,
+        )
+    }
+
+    private fun parseUpdateProfileEnvelope(response: Response<UpdateProfileEnvelope>): UpdateProfileEnvelope {
+        response.body()?.let { return it }
+        val raw = response.errorBody()?.string().orEmpty()
+        if (raw.isNotBlank()) {
+            return try {
+                json.decodeFromString(UpdateProfileEnvelope.serializer(), raw)
+            } catch (_: Exception) {
+                UpdateProfileEnvelope(
+                    success = false,
+                    message = raw.takeIf { it.isNotBlank() } ?: "HTTP ${response.code()}",
+                )
+            }
+        }
+        return UpdateProfileEnvelope(
+            success = false,
+            message = "HTTP ${response.code()}",
+        )
     }
 
     /**

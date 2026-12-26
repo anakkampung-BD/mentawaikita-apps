@@ -23,6 +23,7 @@ data class LoginUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val postLogin: LoginPostLogin = LoginPostLogin.None,
+    val prefillsEmail: String? = null,
 )
 
 class LoginViewModel(
@@ -33,6 +34,15 @@ class LoginViewModel(
     private val _state = MutableStateFlow(LoginUiState())
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            val cached = authRepository.cachedLoginEmail()
+            if (!cached.isNullOrBlank()) {
+                _state.update { it.copy(prefillsEmail = cached) }
+            }
+        }
+    }
+
     fun login(email: String, password: String) {
         viewModelScope.launch {
             _state.update {
@@ -40,6 +50,18 @@ class LoginViewModel(
             }
             authRepository.login(email, password).fold(
                 onSuccess = {
+                    if (authRepository.isOfflineSession()) {
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                postLogin = LoginPostLogin.NavigateToMain,
+                            )
+                        }
+                        return@fold
+                    }
+                    // Simpan harga/paket & perangkat untuk resolusi sync offline.
+                    sellerRepository.refreshPaketCache()
+                    sellerRepository.devices(allowCacheFallback = false)
                     sellerRepository.profile().fold(
                         onSuccess = { profile ->
                             val formatted = formatSaldoForLowBalanceWarning(profile.saldo)

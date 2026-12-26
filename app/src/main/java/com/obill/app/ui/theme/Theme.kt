@@ -7,27 +7,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val LightColors = lightColorScheme(
-    primary = OrangeBrand,
+    primary = BlueBrand,
     onPrimary = Color.White,
-    primaryContainer = OrangeBrand.copy(alpha = 0.15f),
-    secondary = BlueBrand,
+    primaryContainer = PrimarySoft,
+    onPrimaryContainer = BlueBrandDark,
+    secondary = BlueBrandDark,
     onSecondary = Color.White,
-    tertiary = BlueBrand.copy(alpha = 0.85f),
+    secondaryContainer = PrimarySoft,
+    tertiary = StatusPending,
     background = PageBackground,
     surface = CardSurface,
-    onBackground = Color(0xFF1A1C1E),
-    onSurface = Color(0xFF1A1C1E),
+    surfaceVariant = StatusNeutralBg,
+    onBackground = TextPrimary,
+    onSurface = TextPrimary,
+    onSurfaceVariant = TextSecondary,
+    outline = FieldOutline,
+    error = StatusError,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = OrangeBrand,
+    primary = BlueBrand,
     onPrimary = Color.Black,
-    secondary = BlueBrand,
+    secondary = BlueBrandDark,
     onSecondary = Color.White,
     background = Color(0xFF121316),
     surface = Color(0xFF1E1F24),
     onBackground = Color(0xFFE3E2E6),
     onSurface = Color(0xFFE3E2E6),
+    error = StatusError,
 )
 
 @Composable

@@ -67,8 +67,8 @@ android {
         applicationId = "com.obill.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 204
-        versionName = "2.0.4"
+        versionCode = 209
+        versionName = "2.0.9"
         val obillApiBase =
             (project.findProperty("obill.api.base.url") as String?)
                 ?.trim()
@@ -94,9 +94,39 @@ android {
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() }
                 ?: ""
+        fun escBuildConfig(s: String): String =
+            s.replace("\\", "\\\\").replace("\"", "\\\"")
+        val mikrotikHost = resolveProp(
+            "obill.mikrotik.host",
+            project,
+            localProps,
+            "OBILL_MIKROTIK_HOST",
+        ).ifBlank { "10.52.0.1" }
+        val mikrotikPort = resolveProp(
+            "obill.mikrotik.port",
+            project,
+            localProps,
+            "OBILL_MIKROTIK_PORT",
+        ).ifBlank { "8728" }
+        val mikrotikUser = resolveProp(
+            "obill.mikrotik.user",
+            project,
+            localProps,
+            "OBILL_MIKROTIK_USER",
+        ).ifBlank { "admin" }
+        val mikrotikPassword = resolveProp(
+            "obill.mikrotik.password",
+            project,
+            localProps,
+            "OBILL_MIKROTIK_PASSWORD",
+        )
         buildConfigField("String", "API_BASE_URL", "\"$obillApiBase\"")
         buildConfigField("String", "UPDATE_CHECK_URL", "\"$updateCheckUrl\"")
         buildConfigField("String", "UPDATE_CHECK_TOKEN", "\"$updateCheckToken\"")
+        buildConfigField("String", "MIKROTIK_HOST", "\"${escBuildConfig(mikrotikHost)}\"")
+        buildConfigField("int", "MIKROTIK_PORT", mikrotikPort.filter { it.isDigit() }.ifBlank { "8728" })
+        buildConfigField("String", "MIKROTIK_USER", "\"${escBuildConfig(mikrotikUser)}\"")
+        buildConfigField("String", "MIKROTIK_PASSWORD", "\"${escBuildConfig(mikrotikPassword)}\"")
     }
 
     signingConfigs {
@@ -169,6 +199,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.8.4")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.jakewharton.retrofit:retrofit2-kotlinx-serialization-converter:1.0.0")
@@ -177,6 +208,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 
     implementation("io.coil-kt:coil-compose:2.6.0")
+    implementation("me.legrange:mikrotik:3.0.8")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.vanniktech:android-image-cropper:4.6.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

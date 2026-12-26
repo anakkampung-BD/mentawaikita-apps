@@ -14,3 +14,13 @@ Setelah **mengubah** kode di proyek ini (khususnya `app/`, resource, atau Gradle
    Gradle `--continuous` akan rebuild, install, dan membuka aplikasi lagi setiap ada perubahan sumber.
 
 Jika tidak ada perangkat, tahap install gagal — minta pengguna menyalakan emulator atau USB debugging. Jika hanya mengubah dokumentasi atau file di luar build, tidak perlu menjalankan perintah ini.
+
+# Push release ke GitHub (`mentawaikita-apps`)
+
+Saat push APK release ke repo distribusi GitHub, **selalu sekaligus** (tanpa konfirmasi tambahan):
+
+1. **Build ulang** dari kode saat ini: `./gradlew :app:assembleRelease` — jangan push APK lama dari `dist/` tanpa rebuild
+2. **Verifikasi** APK baru memuat perbaikan (contoh: string `MandatoryUpdateGate` ada di dex) sebelum push
+3. Push APK ke `updates/` (`obill-<versi>-release.apk` + `app-release.apk`)
+4. Buat/update GitHub Release dengan catatan rilis bahasa sederhana
+5. Update `updates/latest-version.txt` (`latest_version`, `update_url` ke release, `release_notes`) dan push ke branch `main` agar checker update otomatis menawarkan versi baru

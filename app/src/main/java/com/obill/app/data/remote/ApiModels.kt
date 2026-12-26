@@ -16,7 +16,15 @@ data class LoginResponse(
     val token: String? = null,
     val user: LoginUserDto? = null,
     val message: String? = null,
-)
+    val features: SellerFeaturesDto? = null,
+    @SerialName("ppob_access") val ppobAccess: Boolean? = null,
+) {
+    /** true jika admin mengizinkan menu PPOB. */
+    fun resolvePpobAccess(): Boolean =
+        features?.isPpobEnabled() == true ||
+            ppobAccess == true ||
+            user?.ppobAccess == true
+}
 
 @Serializable
 data class LoginUserDto(
@@ -25,7 +33,27 @@ data class LoginUserDto(
     val email: String? = null,
     @SerialName("deviceId") val deviceId: String? = null,
     val saldo: Double? = null,
+    @SerialName("ppob_access") val ppobAccess: Boolean? = null,
 )
+
+@Serializable
+data class SellerFeaturesDto(
+    val ppob: Boolean? = null,
+    @SerialName("ppob_access") val ppobAccess: Boolean? = null,
+) {
+    fun isPpobEnabled(): Boolean = ppob == true || ppobAccess == true
+}
+
+@Serializable
+data class SellerFeaturesResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val features: SellerFeaturesDto? = null,
+    @SerialName("ppob_access") val ppobAccess: Boolean? = null,
+) {
+    fun resolvePpobAccess(): Boolean =
+        features?.isPpobEnabled() == true || ppobAccess == true
+}
 
 @Serializable
 data class ApiMessageResponse(
@@ -66,7 +94,44 @@ data class PenjualanItemDto(
     @SerialName("selling_price") val sellingPrice: String? = null,
     val komisi: String? = null,
     val hpp: String? = null,
-)
+    /** Field opsional bila server mencampur PPOB ke daftar penjualan. */
+    val jenis: String? = null,
+    val type: String? = null,
+    val source: String? = null,
+    @SerialName("trx_type") val trxType: String? = null,
+    @SerialName("product_kind") val productKind: String? = null,
+    @SerialName("product_name") val productName: String? = null,
+    @SerialName("ref_id") val refId: String? = null,
+    @SerialName("customer_no") val customerNo: String? = null,
+    val status: String? = null,
+    val token: String? = null,
+    val sn: String? = null,
+) {
+    fun resolvedRefId(): String? =
+        refId?.takeIf { it.isNotBlank() }
+            ?: kodeVoucher?.takeIf { it.startsWith("PPOB", ignoreCase = true) }
+            ?: id.takeIf { it.startsWith("PPOB", ignoreCase = true) }
+
+    fun isPpobTransaction(): Boolean {
+        val markers = listOfNotNull(jenis, type, source, trxType, productKind)
+            .joinToString(" ")
+            .lowercase()
+        if (
+            markers.contains("ppob") ||
+            markers.contains("pln") ||
+            markers.contains("prepaid") ||
+            markers.contains("pasca") ||
+            markers.contains("digiflazz") ||
+            markers.contains("seller_app")
+        ) {
+            return true
+        }
+        if (!productKind.isNullOrBlank()) return true
+        if (resolvedRefId() != null) return true
+        val name = (productName ?: profil).orEmpty().lowercase()
+        return name.contains("pln") || name.contains("ppob") || name.contains("token listrik")
+    }
+}
 
 @Serializable
 data class PaketEnvelope(
@@ -77,6 +142,9 @@ data class PaketEnvelope(
 
 @Serializable
 data class PaketData(
+    @SerialName("seller_device_id") val sellerDeviceId: String? = null,
+    @SerialName("seller_all_locations") val sellerAllLocations: Boolean = false,
+    @SerialName("can_transact") val canTransact: Boolean = true,
     val paket: List<PaketItemDto> = emptyList(),
     val harga: List<HargaItemDto> = emptyList(),
 )
@@ -85,11 +153,13 @@ data class PaketData(
 data class PaketItemDto(
     val id: String,
     @SerialName("nama_bandwidth") val namaBandwidth: String? = null,
+    @SerialName("device_id") val deviceId: String? = null,
     @SerialName("time_limit") val timeLimit: String? = null,
     @SerialName("data_limit") val dataLimit: String? = null,
     @SerialName("selling_price") val sellingPrice: String? = null,
     val hpp: String? = null,
     @SerialName("is_sync") val isSync: String? = null,
+    @SerialName("is_public") val isPublic: String? = null,
 )
 
 @Serializable
@@ -102,8 +172,16 @@ data class HargaItemDto(
 @Serializable
 data class DevicesEnvelope(
     val success: Boolean = true,
-    val data: List<DeviceDto> = emptyList(),
+    val data: DevicesData? = null,
     val message: String? = null,
+)
+
+@Serializable
+data class DevicesData(
+    @SerialName("seller_device_id") val sellerDeviceId: String? = null,
+    @SerialName("seller_all_locations") val sellerAllLocations: Boolean = false,
+    @SerialName("can_transact") val canTransact: Boolean = true,
+    val device: DeviceDto? = null,
 )
 
 @Serializable
@@ -120,9 +198,13 @@ data class DeviceDto(
 @Serializable
 data class SubmitSaleRequest(
     @SerialName("paket_id") val paketId: Int,
-    @SerialName("device_id") val deviceId: String,
     @SerialName("no_wa") val noWa: String,
-    @SerialName("kode_voucher") val kodeVoucher: String,
+    @SerialName("device_id") val deviceId: String? = null,
+    @SerialName("kode_voucher") val kodeVoucher: String? = null,
+    /** True jika user hotspot sudah dibuat di MikroTik lokal (sync offline). Server boleh mengabaikan field ini. */
+    @SerialName("already_provisioned") val alreadyProvisioned: Boolean? = null,
+    /** Epoch ms saat transaksi offline dibuat. Server boleh mengabaikan field ini. */
+    @SerialName("offline_created_at") val offlineCreatedAt: Long? = null,
 )
 
 @Serializable
@@ -130,6 +212,8 @@ data class SubmitSaleResponse(
     val success: Boolean,
     val message: String? = null,
     @SerialName("sale_id") val saleId: Int? = null,
+    @SerialName("kode_voucher") val kodeVoucher: String? = null,
+    @SerialName("device_id") val deviceId: String? = null,
     @SerialName("receipt_preview") val receiptPreview: String? = null,
 )
 
@@ -212,8 +296,40 @@ data class ProfileData(
     val email: String? = null,
     @SerialName("deviceId") val deviceId: String? = null,
     val hp: String? = null,
+    val image: String? = null,
+    @SerialName("image_url") val imageUrl: String? = null,
     val saldo: Double? = null,
     @SerialName("date_created") val dateCreated: String? = null,
+) {
+    /** True jika seller sudah upload foto (bukan default.jpg/png). */
+    val hasCustomPhoto: Boolean
+        get() {
+            val img = image?.trim()?.lowercase().orEmpty()
+            if (img.isEmpty()) {
+                val url = imageUrl.orEmpty()
+                return url.isNotBlank() && !url.contains("default", ignoreCase = true)
+            }
+            return img != "default.jpg" && img != "default.png"
+        }
+}
+
+/** Body POST `api/seller/update_profile` — kirim hanya field yang berubah (null dihilangkan). */
+@Serializable
+data class UpdateProfileRequest(
+    val name: String? = null,
+    val hp: String? = null,
+    val password: String? = null,
+    @SerialName("current_password") val currentPassword: String? = null,
+)
+
+@Serializable
+data class UpdateProfileEnvelope(
+    val success: Boolean,
+    val message: String? = null,
+    @SerialName("updated_fields") val updatedFields: List<String> = emptyList(),
+    val data: ProfileData? = null,
+    val errors: List<String>? = null,
+    val code: String? = null,
 )
 
 @Serializable

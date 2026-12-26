@@ -17,6 +17,8 @@ fun ObillApp(container: AppContainer) {
         container.tokenStore.textScale.collect { textScale = it }
     }
     ObillTheme(textScale = textScale) {
-        ObillNavHost(container = container)
+        MandatoryUpdateGate(container = container) {
+            ObillNavHost(container = container)
+        }
     }
 }

@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.obill.app.data.remote.QuotaCheckData
+import com.obill.app.ui.components.obillOutlinedFieldColors
+import com.obill.app.ui.theme.BlueBrand
+import com.obill.app.ui.theme.CardSurface
 
 private val WhatsAppGreen = Color(0xFF25D366)
 
@@ -94,6 +97,7 @@ fun QuotaCheckDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
             shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = CardSurface),
             elevation = CardDefaults.elevatedCardElevation(defaultElevation = 8.dp),
         ) {
             Column(
@@ -119,16 +123,20 @@ fun QuotaCheckDialog(
                     onValueChange = { username = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     label = { Text("Kode voucher (username)") },
+                    colors = obillOutlinedFieldColors(),
                     enabled = state !is QuotaCheckUiState.Loading,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     label = { Text("Nomor pembeli (password)") },
+                    colors = obillOutlinedFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     enabled = state !is QuotaCheckUiState.Loading,
                 )
@@ -170,6 +178,10 @@ fun QuotaCheckDialog(
                     Button(
                         onClick = { viewModel.check(username, password) },
                         enabled = state !is QuotaCheckUiState.Loading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BlueBrand,
+                            contentColor = Color.White,
+                        ),
                     ) {
                         Text("Cek kuota")
                     }

@@ -1,6 +1,7 @@
 package com.obill.app.feature.report
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,6 +43,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.obill.app.ui.components.ObillCard
 import com.obill.app.ui.formatRupiahPlain
+import com.obill.app.ui.theme.BlueBrand
+import com.obill.app.ui.theme.CardSurface
+import com.obill.app.ui.theme.FieldOutline
+import com.obill.app.ui.theme.PageBackground
+import com.obill.app.ui.theme.TextPrimary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -61,14 +70,22 @@ fun ReportGenerateDialog(
     val dateFromStr = remember(fromMillis) { fmt.format(Date(fromMillis)) }
     val dateToStr = remember(toMillis) { fmt.format(Date(toMillis)) }
 
-    LaunchedEffect(state.pdfUri) {
-        val uri = state.pdfUri ?: return@LaunchedEffect
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/pdf")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // Jangan unduh/buka PDF otomatis saat modal muncul — hanya saat user klik Download.
+    DisposableEffect(Unit) {
+        viewModel.resetTransient()
+        onDispose { viewModel.resetTransient() }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.openPdfEvents.collect { uri ->
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/pdf")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            runCatching {
+                context.startActivity(Intent.createChooser(intent, "Buka PDF"))
+            }
         }
-        context.startActivity(Intent.createChooser(intent, "Buka PDF"))
-        viewModel.clearPdfUri()
     }
 
     Dialog(
@@ -84,6 +101,7 @@ fun ReportGenerateDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = CardSurface),
             elevation = CardDefaults.elevatedCardElevation(defaultElevation = 8.dp),
         ) {
             Column(
@@ -112,6 +130,12 @@ fun ReportGenerateDialog(
                         onClick = { showFrom = true },
                         modifier = Modifier.weight(1f),
                         enabled = !state.loading && !state.pdfLoading,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.5.dp, FieldOutline),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = PageBackground,
+                            contentColor = TextPrimary,
+                        ),
                     ) {
                         Text(
                             "Dari: $dateFromStr",
@@ -123,6 +147,12 @@ fun ReportGenerateDialog(
                         onClick = { showTo = true },
                         modifier = Modifier.weight(1f),
                         enabled = !state.loading && !state.pdfLoading,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.5.dp, FieldOutline),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = PageBackground,
+                            contentColor = TextPrimary,
+                        ),
                     ) {
                         Text(
                             "Sampai: $dateToStr",
@@ -173,22 +203,30 @@ fun ReportGenerateDialog(
                     OutlinedButton(
                         onClick = onDismiss,
                         enabled = !state.loading && !state.pdfLoading,
+                        border = BorderStroke(1.5.dp, FieldOutline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
                     ) {
                         Text("Tutup")
                     }
                     Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { viewModel.downloadPdf(dateFromStr, dateToStr) },
-                            enabled = !state.pdfLoading && !state.loading,
-                        ) {
-                            Text("Download")
-                        }
-                        Button(
                             onClick = { viewModel.load(dateFromStr, dateToStr) },
                             enabled = !state.loading && !state.pdfLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BlueBrand,
+                                contentColor = Color.White,
+                            ),
                         ) {
                             Text("Lihat")
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.downloadPdf(dateFromStr, dateToStr) },
+                            enabled = !state.pdfLoading && !state.loading,
+                            border = BorderStroke(1.5.dp, FieldOutline),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                        ) {
+                            Text("Download")
                         }
                     }
                 }

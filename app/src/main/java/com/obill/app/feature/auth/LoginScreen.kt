@@ -22,7 +22,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
@@ -45,7 +47,9 @@ import com.obill.app.R
 import com.obill.app.ui.components.LowBalanceSweetAlertDialog
 import com.obill.app.ui.components.ObillGradientButton
 import com.obill.app.ui.components.TextScaleControls
+import com.obill.app.ui.theme.BlueBrand
 import com.obill.app.ui.theme.PageBackground
+import com.obill.app.ui.theme.TextSecondary
 import java.util.Calendar
 
 private enum class LoginAlertType { Error }
@@ -74,6 +78,13 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.prefillsEmail) {
+        val cached = state.prefillsEmail
+        if (!cached.isNullOrBlank() && email.isBlank()) {
+            email = cached
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -109,6 +120,12 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Email") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = BlueBrand,
+                    cursorColor = BlueBrand,
+                    focusedLabelColor = BlueBrand,
+                ),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             )
             Spacer(Modifier.height(12.dp))
@@ -118,6 +135,12 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Password") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = BlueBrand,
+                    cursorColor = BlueBrand,
+                    focusedLabelColor = BlueBrand,
+                ),
                 visualTransformation = if (passwordVisible) {
                     VisualTransformation.None
                 } else {
@@ -137,6 +160,7 @@ fun LoginScreen(
                             } else {
                                 "Tampilkan password"
                             },
+                            tint = TextSecondary,
                         )
                     }
                 },
@@ -154,14 +178,14 @@ fun LoginScreen(
             Text(
                 text = "OBill v.2 © ${Calendar.getInstance().get(Calendar.YEAR)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                color = TextSecondary,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "PT. Anak Kampung Sejahtera",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                color = TextSecondary,
                 textAlign = TextAlign.Center,
             )
         }

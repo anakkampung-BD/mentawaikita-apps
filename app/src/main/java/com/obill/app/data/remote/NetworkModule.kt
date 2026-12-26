@@ -26,6 +26,9 @@ class NetworkModule(
         ignoreUnknownKeys = true
         isLenient = true
         coerceInputValues = true
+        // Field opsional (mis. update_profile) tidak dikirim sebagai null.
+        explicitNulls = false
+        encodeDefaults = false
     }
 
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -97,6 +100,8 @@ class NetworkModule(
             val reqBuilder = Request.Builder()
                 .url(target)
                 .get()
+                .header("Accept", "application/json, text/plain, */*")
+                .header("User-Agent", "OBillAndroid/${com.obill.app.BuildConfig.VERSION_NAME}")
             headers.forEach { (key, value) ->
                 if (value.isNotBlank()) reqBuilder.header(key, value)
             }

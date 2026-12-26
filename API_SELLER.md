@@ -579,7 +579,7 @@ Menghapus user hotspot yang sudah melewati masa berlaku dari router (satu transa
 
 ### GET `api/seller/profile`
 
-Data profil seller yang sedang login.
+Data profil seller yang sedang login. Dipakai untuk mengisi form Edit Profil.
 
 **Request**
 
@@ -592,17 +592,108 @@ Data profil seller yang sedang login.
 {
   "success": true,
   "data": {
-    "id": 1,
-    "name": "Nama Seller",
+    "id": 42,
+    "name": "Seller Bandung",
     "email": "seller@example.com",
     "deviceId": "ROUTER-01",
     "hp": "081234567890",
+    "image": "default.jpg",
+    "image_url": "https://sln.onesky.id/assets/img/profile/default.jpg",
     "saldo": 150000
   }
 }
 ```
 
-Kolom `hp` dan `saldo` ada jika tabel `user` memiliki kolom tersebut.
+| Field | Editable | Keterangan |
+|-------|----------|------------|
+| `id` | ❌ | ID internal |
+| `name` | ✅ | Nama tampilan |
+| `email` | ❌ | Read-only |
+| `deviceId` | ❌ | ID perangkat/router |
+| `hp` | ✅ | Nomor WA |
+| `image` / `image_url` | ❌* | Tampilkan foto; ubah lewat `update_profile_photo` |
+| `saldo` | ❌ | Saldo saat ini (Rp) |
+
+### POST `api/seller/update_profile_photo`
+
+Upload atau reset foto profil.
+
+**Request**
+
+- **Method:** POST  
+- **Header:** `Authorization: Bearer <token>`  
+- **Content-Type:** `multipart/form-data` (disarankan)
+
+| Field | Keterangan |
+|-------|------------|
+| `photo` | File JPEG/PNG/WEBP, maks 5 MB |
+| `photo_base64` | Alternatif base64 / data URI |
+| `remove_photo` | `1` → reset ke default |
+
+**Contoh**
+
+```bash
+curl -X POST "https://sln.onesky.id/api/seller/update_profile_photo" \
+  -H "Authorization: Bearer <TOKEN>" \
+  -F "photo=@/path/foto.jpg"
+```
+
+**Response sukses (200)** — struktur `data` sama dengan GET profile; update state lokal dari `data`.
+
+### POST `api/seller/update_profile`
+
+Perbarui nama, HP, dan/atau password. Semua field body opsional; minimal satu field yang boleh diubah.
+
+**Request**
+
+- **Method:** POST  
+- **Header:** `Authorization: Bearer <token>`, `Content-Type: application/json`  
+- **Body JSON** (hanya field yang berubah):
+
+| Field | Alias | Aturan |
+|-------|-------|--------|
+| `name` | — | Tidak kosong; maks 128 karakter |
+| `hp` | `phone` | 8–20 digit (`0-9` atau `+`); `""` = kosongkan HP |
+| `password` | `new_password` | Min 6 karakter |
+| `current_password` | `old_password` | Wajib jika ada `password` |
+
+Jangan kirim `email` untuk diubah (akan `VALIDATION_ERROR`). Field `saldo`, `deviceId`, `role_id`, `is_active` diabaikan.
+
+**Contoh**
+
+```json
+{
+  "name": "Seller Bandung",
+  "hp": "081234567890",
+  "current_password": "lama123",
+  "password": "baru456789"
+}
+```
+
+**Response sukses (200)**
+
+```json
+{
+  "success": true,
+  "message": "Profil berhasil diperbarui.",
+  "updated_fields": ["name", "hp"],
+  "data": { "...sama struktur GET profile..." }
+}
+```
+
+Token login tetap berlaku setelah update (termasuk ganti password). Pakai `data` dari response; tidak perlu GET ulang.
+
+**Error**
+
+| code | HTTP | Kapan |
+|------|------|-------|
+| `UNAUTHORIZED` | 401 | Token invalid → arahkan ke login |
+| `METHOD_NOT_ALLOWED` | 405 | Bukan POST |
+| `VALIDATION_ERROR` | 400 | Nama/HP/password/email tidak valid |
+| `NO_CHANGES` | 400 | Body kosong / hanya field terlarang |
+| `UPDATE_FAILED` | 500 | Gagal simpan |
+
+Tampilkan `message` ke user.
 
 ---
 
@@ -659,6 +750,8 @@ Respons error umum (401):
 | POST | `api/seller/remove_expired_user` | Ya | Hapus user expired dari router |
 | POST | `api/seller/history_quota` | Ya | Sisa kuota per transaksi |
 | GET | `api/seller/profile` | Ya | Profil seller |
+| POST | `api/seller/update_profile` | Ya | Update nama / HP / password |
+| POST | `api/seller/update_profile_photo` | Ya | Upload / hapus foto profil |
 
 ---
 

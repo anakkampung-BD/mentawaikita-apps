@@ -10,4 +10,7 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_placeholder_icon</item>
         <item name="postSplashScreenTheme">@style/Theme.OBill</item>
     </style>
+
+    <!-- Diperlukan CropImageActivity (AppCompat). -->
+    <style name="Theme.OBill.CropImage" parent="Theme.AppCompat.Light.DarkActionBar" />
 </resources>

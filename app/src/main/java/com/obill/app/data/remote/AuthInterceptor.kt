@@ -2,6 +2,7 @@ package com.obill.app.data.remote
 
 import com.obill.app.TokenHolder
 import com.obill.app.UnauthorizedBus
+import com.obill.app.data.auth.InternalAuth
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -15,7 +16,7 @@ class AuthInterceptor(
             return chain.proceed(request)
         }
         val token = tokenHolder.token
-        val authenticated = if (token != null) {
+        val authenticated = if (token != null && !InternalAuth.isOfflineToken(token)) {
             request.newBuilder()
                 .header("Authorization", "Bearer $token")
                 .build()
@@ -23,7 +24,7 @@ class AuthInterceptor(
             request
         }
         val response = chain.proceed(authenticated)
-        if (response.code == 401) {
+        if (response.code == 401 && !InternalAuth.isOfflineToken(tokenHolder.token)) {
             tokenHolder.token = null
             UnauthorizedBus.emitUnauthorized()
         }

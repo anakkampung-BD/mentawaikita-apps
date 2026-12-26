@@ -34,6 +34,7 @@ fun diceBearAvatarUrl(seed: String, sizePx: Int = 128): String {
 /**
  * Avatar lingkaran memuat gambar dari internet; jika gagal, menampilkan huruf awal dari [fallbackInitialSource].
  *
+ * @param imageUrl URL foto profil dari server (jika ada); jika null/blank, pakai DiceBear dari [seed].
  * @param isOnDarkBackground jika true (mis. kartu gradient dashboard), placeholder/error memakai overlay terang + teks putih.
  */
 @Composable
@@ -43,10 +44,13 @@ fun RemoteUserAvatar(
     size: Dp = 56.dp,
     contentDescription: String? = "Avatar pengguna",
     fallbackInitialSource: String = seed,
+    imageUrl: String? = null,
     isOnDarkBackground: Boolean = false,
 ) {
     val context = LocalContext.current
-    val url = remember(seed) { diceBearAvatarUrl(seed) }
+    val url = remember(seed, imageUrl) {
+        imageUrl?.trim()?.takeIf { it.isNotBlank() } ?: diceBearAvatarUrl(seed)
+    }
     val initial = fallbackInitialSource
         .trim()
         .firstOrNull { !it.isWhitespace() }
@@ -64,6 +68,8 @@ fun RemoteUserAvatar(
     SubcomposeAsyncImage(
         model = ImageRequest.Builder(context)
             .data(url)
+            .memoryCacheKey(url)
+            .diskCacheKey(url)
             .crossfade(true)
             .build(),
         contentDescription = contentDescription,

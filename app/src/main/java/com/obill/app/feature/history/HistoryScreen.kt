@@ -1,5 +1,6 @@
 package com.obill.app.feature.history
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,7 +43,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.obill.app.ui.components.ObillCard
+import com.obill.app.ui.components.ObillTopBar
 import com.obill.app.ui.formatRupiahPlain
+import com.obill.app.ui.theme.BlueBrand
+import com.obill.app.ui.theme.PageBackground
+import com.obill.app.ui.theme.StatusSuccessBg
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
@@ -73,15 +79,16 @@ fun HistoryScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(PageBackground)
             .pullRefresh(pullRefreshState),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-        ) {
-        Text("Riwayat transaksi", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
+        Column(modifier = Modifier.fillMaxSize()) {
+            ObillTopBar(title = "Riwayat Pembayaran")
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+            ) {
         when {
             state.loading -> {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -125,6 +132,7 @@ fun HistoryScreen(
                         Button(
                             onClick = { viewModel.load((p.page - 1).coerceAtLeast(1)) },
                             enabled = p.page > 1,
+                            colors = ButtonDefaults.buttonColors(containerColor = BlueBrand),
                         ) {
                             Text("Sebelumnya")
                         }
@@ -136,6 +144,7 @@ fun HistoryScreen(
                         Button(
                             onClick = { viewModel.load(p.page + 1) },
                             enabled = p.page < p.totalPages,
+                            colors = ButtonDefaults.buttonColors(containerColor = BlueBrand),
                         ) {
                             Text("Berikutnya")
                         }
@@ -143,6 +152,7 @@ fun HistoryScreen(
                 }
             }
         }
+            }
 
         if (state.receiptPreviewLoading || state.receiptPreviewError != null || state.receiptPreviewText != null) {
             Dialog(onDismissRequest = { viewModel.closeReceiptPreview() }) {

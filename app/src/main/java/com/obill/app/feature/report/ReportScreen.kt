@@ -76,14 +76,16 @@ fun ReportScreen(viewModel: ReportViewModel) {
         }
     }
 
-    LaunchedEffect(state.pdfUri) {
-        val uri = state.pdfUri ?: return@LaunchedEffect
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/pdf")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    LaunchedEffect(Unit) {
+        viewModel.openPdfEvents.collect { uri ->
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/pdf")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            runCatching {
+                ContextCompat.startActivity(context, Intent.createChooser(intent, "Buka PDF"), null)
+            }
         }
-        ContextCompat.startActivity(context, Intent.createChooser(intent, "Buka PDF"), null)
-        viewModel.clearPdfUri()
     }
 
     Box(

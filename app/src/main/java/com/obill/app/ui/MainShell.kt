@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,8 @@ import com.obill.app.feature.dashboard.DashboardScreen
 import com.obill.app.feature.dashboard.DashboardViewModel
 import com.obill.app.feature.history.HistoryScreen
 import com.obill.app.feature.history.HistoryViewModel
+import com.obill.app.feature.ppob.PpobDialog
+import com.obill.app.feature.ppob.PpobViewModel
 import com.obill.app.feature.profile.ProfileScreen
 import com.obill.app.feature.profile.ProfileViewModel
 import com.obill.app.feature.quota.QuotaCheckDialog
@@ -51,6 +54,9 @@ import com.obill.app.ui.components.TextScaleControls
 import com.obill.app.ui.saldo.SaleSaldoTier
 import com.obill.app.ui.saldo.formatSaldoForLowBalanceWarning
 import com.obill.app.ui.saldo.saleSaldoTierForEntry
+import com.obill.app.ui.theme.BlueBrand
+import com.obill.app.ui.theme.PageBackground
+import com.obill.app.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 
 private data class Tab(
@@ -86,6 +92,7 @@ fun MainShell(
     var showQuotaCheck by remember { mutableStateOf(false) }
     var showReportDialog by remember { mutableStateOf(false) }
     var showSaleModal by remember { mutableStateOf(false) }
+    var showPpobModal by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val context = LocalContext.current
@@ -99,13 +106,27 @@ fun MainShell(
     val lowBalanceSaldoText by sessionSaldoGateVm.warningFormatted.collectAsState()
 
     val dashVm: DashboardViewModel = viewModel(
-        factory = DashboardViewModel.factory(container.sellerRepository, container.appUpdateRepository, context),
+        factory = DashboardViewModel.factory(
+            container.sellerRepository,
+            container.appUpdateRepository,
+            container.authRepository,
+            container.offlineSaleRepository,
+            container.mikroTikHotspotClient,
+            container.ppobRepository,
+            context,
+        ),
     )
     val histVm: HistoryViewModel = viewModel(
         factory = HistoryViewModel.factory(container.sellerRepository),
     )
     val saleVm: SaleViewModel = viewModel(
-        factory = SaleViewModel.factory(container.sellerRepository),
+        factory = SaleViewModel.factory(
+            container.sellerRepository,
+            container.authRepository,
+            container.mikroTikHotspotClient,
+            container.offlineSaleRepository,
+            context,
+        ),
     )
     val reportVm: ReportViewModel = viewModel(
         factory = ReportViewModel.factory(container.sellerRepository, context),
@@ -116,9 +137,16 @@ fun MainShell(
     val quotaCheckVm: QuotaCheckViewModel = viewModel(
         factory = QuotaCheckViewModel.factory(container.quotaRepository),
     )
+    val ppobVm: PpobViewModel = viewModel(
+        factory = PpobViewModel.factory(container.ppobRepository),
+    )
 
     fun openSaleWithSaldoCheck() {
         scope.launch {
+            if (container.authRepository.isOfflineSession()) {
+                showSaleModal = true
+                return@launch
+            }
             val profile = container.sellerRepository.profile().getOrNull()
             if (profile == null) {
                 showSaleModal = true
@@ -138,14 +166,18 @@ fun MainShell(
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             bottomBar = {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = Color.White,
+                    tonalElevation = 0.dp,
+                ) {
                     tabs.forEachIndexed { index, t ->
+                        val selected = when {
+                            index == 2 -> showSaleModal || tab == 2
+                            index == 3 -> showReportDialog || tab == 3
+                            else -> tab == index
+                        }
                         NavigationBarItem(
-                            selected = when {
-                                index == 2 -> showSaleModal || tab == 2
-                                index == 3 -> showReportDialog || tab == 3
-                                else -> tab == index
-                            },
+                            selected = selected,
                             onClick = {
                                 when (index) {
                                     2 -> openSaleWithSaldoCheck()
@@ -157,11 +189,18 @@ fun MainShell(
                             },
                             icon = { Icon(t.icon, contentDescription = t.label) },
                             label = { Text(t.label) },
-                            colors = NavigationBarItemDefaults.colors(),
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = BlueBrand,
+                                selectedTextColor = BlueBrand,
+                                indicatorColor = BlueBrand.copy(alpha = 0.12f),
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary,
+                            ),
                         )
                     }
                 }
             },
+            containerColor = PageBackground,
         ) { padding ->
             Box(
                 Modifier
@@ -177,6 +216,11 @@ fun MainShell(
                             showQuotaCheck = true
                         },
                         onOpenReport = { showReportDialog = true },
+                        onOpenPpob = {
+                            if (dashVm.state.value.ppobAccessEnabled) {
+                                showPpobModal = true
+                            }
+                        },
                     )
                     1 -> HistoryScreen(
                         viewModel = histVm,
@@ -237,6 +281,16 @@ fun MainShell(
                 onDismiss = {
                     showSaleModal = false
                     saleVm.clearSubmitMessage()
+                    dashVm.load()
+                },
+            )
+        }
+        if (showPpobModal) {
+            PpobDialog(
+                viewModel = ppobVm,
+                onDismiss = {
+                    showPpobModal = false
+                    dashVm.load()
                 },
             )
         }

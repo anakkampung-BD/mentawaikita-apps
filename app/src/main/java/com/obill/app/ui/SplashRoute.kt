@@ -1,8 +1,5 @@
 package com.obill.app.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,7 +26,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -40,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import com.obill.app.AppContainer
 import com.obill.app.BuildConfig
 import com.obill.app.R
-import com.obill.app.data.repository.AppReleaseInfo
 import com.obill.app.ui.components.TextScaleControls
 import com.obill.app.ui.theme.SplashBackground
 import kotlinx.coroutines.delay
@@ -49,7 +41,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Satu layar: logo, tagline, progress sinkron API.
- * [pingServer] wajib sukses sebelum lanjut — jika gagal (mis. offline), progress tidak dipaksakan 100%.
+ * Cek update wajib ada di [MandatoryUpdateGate] (level app).
  */
 @Composable
 fun SplashRoute(
@@ -57,59 +49,44 @@ fun SplashRoute(
     onDone: (hasToken: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     var progress by remember { mutableFloatStateOf(0f) }
     var syncError by remember { mutableStateOf<String?>(null) }
     var retryNonce by remember { mutableIntStateOf(0) }
-    var forceUpdateInfo by remember { mutableStateOf<AppReleaseInfo?>(null) }
-
-    fun openUpdate(url: String?) {
-        val packageName = context.packageName
-        val marketUrl = url ?: "market://details?id=$packageName"
-        val playUrl = "https://play.google.com/store/apps/details?id=$packageName"
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(marketUrl))
-        try {
-            context.startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(playUrl)))
-        }
-    }
 
     LaunchedEffect(retryNonce) {
         syncError = null
-        forceUpdateInfo = null
         try {
             progress = 0.05f
             container.authRepository.hydrateTokenHolder()
-            progress = 0.18f
+            progress = 0.15f
 
             val pingResult = container.pingServer()
             if (pingResult.isFailure) {
-                progress = 0.22f
+                progress = 0.28f
+                if (container.authRepository.isOfflineSession()) {
+                    progress = 1f
+                    delay(200)
+                    onDone(true)
+                    return@LaunchedEffect
+                }
                 syncError =
-                    "Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi."
+                    "Tidak dapat terhubung ke server. Periksa koneksi, atau masuk dengan akun lokal."
                 return@LaunchedEffect
             }
             progress = 0.42f
 
-            // Cek update wajib sebelum masuk ke login/dashboard.
-            val currentVersion = BuildConfig.VERSION_NAME
-            val release = container.appUpdateRepository
-                .checkLatestRelease(currentVersion)
-                .getOrNull()
-            if (release?.forceUpdate == true) {
-                forceUpdateInfo = release
-                progress = 1f
-                openUpdate(release.updateUrl)
-                return@LaunchedEffect
-            }
-
             val hadToken = container.tokenStore.token.first() != null
             if (hadToken) {
                 progress = 0.55f
-                val profileOk = container.sellerRepository.profile().isSuccess
-                if (!profileOk) {
-                    container.authRepository.clearSessionLocalOnly()
+                if (!container.authRepository.isOfflineSession()) {
+                    val profileOk = container.sellerRepository.profile().isSuccess
+                    if (!profileOk) {
+                        container.authRepository.clearSessionLocalOnly()
+                    } else {
+                        container.sellerRepository.refreshPaketCache()
+                        container.sellerRepository.devices(allowCacheFallback = false)
+                        runCatching { container.offlineSaleRepository.syncPendingToServer() }
+                    }
                 }
                 progress = 0.92f
             } else {
@@ -181,6 +158,16 @@ fun SplashRoute(
                 TextButton(onClick = { retryNonce++ }) {
                     Text("Coba lagi")
                 }
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            progress = 1f
+                            onDone(false)
+                        }
+                    },
+                ) {
+                    Text("Masuk login lokal")
+                }
             }
         }
 
@@ -201,38 +188,5 @@ fun SplashRoute(
                 .align(Alignment.TopEnd)
                 .padding(12.dp),
         )
-
-        forceUpdateInfo?.let { info ->
-            AlertDialog(
-                onDismissRequest = { /* wajib update */ },
-                title = { Text("Update Diperlukan") },
-                text = {
-                    val scroll = rememberScrollState()
-                    Column(
-                        modifier = Modifier
-                            .heightIn(max = 360.dp)
-                            .verticalScroll(scroll),
-                    ) {
-                        Text(
-                            "Versi terbaru: ${info.latestVersion}. Update wajib untuk melanjutkan.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (!info.releaseNotes.isNullOrBlank()) {
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = info.releaseNotes.trim(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { openUpdate(info.updateUrl) }) {
-                        Text("Update Sekarang")
-                    }
-                },
-            )
-        }
     }
 }
