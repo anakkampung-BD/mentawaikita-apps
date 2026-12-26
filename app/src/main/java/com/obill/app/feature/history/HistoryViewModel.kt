@@ -93,7 +93,7 @@ class HistoryViewModel(
                             receiptPreviewLoading = false,
                             receiptPreviewError = null,
                             receiptPreviewText = formatReceiptDotMatrix37(
-                                raw = data.receiptPreview.orEmpty(),
+                                raw = data.receiptPreviewWithGratis(),
                                 saleId = saleId,
                             ),
                         )

@@ -39,8 +39,18 @@ data class SaleUiState(
     val submitSuccessMessage: String? = null,
     val saleId: Int? = null,
     val kodeVoucher: String? = null,
+    /** Voucher bonus B1G1 dari server; kosong jika bukan B1G1. */
+    val voucherGratis: String? = null,
     val transactionDeviceId: String? = null,
     val receiptPreview: String? = null,
+    /** Ringkasan hasil submit_sale dari server (tidak dihitung di client). */
+    val resultHargaNormal: Double? = null,
+    val resultHargaBayar: Double? = null,
+    val resultDiskon: Double? = null,
+    val resultDiskonAktif: Boolean? = null,
+    val resultDiskonMetode: String? = null,
+    val resultDiskonProgram: String? = null,
+    val resultB1g1: Boolean? = null,
 )
 
 class SaleViewModel(
@@ -193,8 +203,16 @@ class SaleViewModel(
                     submitSuccessMessage = null,
                     saleId = null,
                     kodeVoucher = null,
+                    voucherGratis = null,
                     transactionDeviceId = null,
                     receiptPreview = null,
+                    resultHargaNormal = null,
+                    resultHargaBayar = null,
+                    resultDiskon = null,
+                    resultDiskonAktif = null,
+                    resultDiskonMetode = null,
+                    resultDiskonProgram = null,
+                    resultB1g1 = null,
                 )
             }
 
@@ -202,7 +220,9 @@ class SaleViewModel(
                 val paketItem = _state.value.paket.firstOrNull { it.id == paketId }
                 val profileName = paketItem?.namaBandwidth?.trim()?.takeIf { it.isNotEmpty() }
                     ?: paketId
-                val priceLabel = paketItem?.sellingPrice
+                // Tampilkan harga bayar hasil perhitungan server (cache); server tetap
+                // menghitung ulang diskon saat transaksi disinkronkan.
+                val priceLabel = paketItem?.hargaBayarString
                 val paketIdInt = paketItem?.id?.toIntOrNull()
                 val lokasi = paketItem?.deviceId?.takeIf { it.isNotBlank() }
                     ?: _state.value.sellerDeviceId?.takeIf { it.isNotBlank() && it != "Semua lokasi" }
@@ -226,7 +246,8 @@ class SaleViewModel(
                     }
                     return@launch
                 }
-                sellerRepository.submitSale(idInt, noWa).fold(
+                sellerRepository.submitSale(idInt, noWa, deviceId = _state.value.paket
+                    .firstOrNull { it.id == paketId }?.deviceId).fold(
                     onSuccess = { res ->
                         _state.update {
                             it.copy(
@@ -234,8 +255,16 @@ class SaleViewModel(
                                 submitSuccessMessage = res.message ?: "Berhasil",
                                 saleId = res.saleId,
                                 kodeVoucher = res.kodeVoucher,
+                                voucherGratis = res.voucherGratisOrEmpty,
                                 transactionDeviceId = res.deviceId,
                                 receiptPreview = res.receiptPreview,
+                                resultHargaNormal = res.hargaNormal,
+                                resultHargaBayar = res.hargaBayar,
+                                resultDiskon = res.diskon,
+                                resultDiskonAktif = res.diskonAktif,
+                                resultDiskonMetode = res.diskonMetode,
+                                resultDiskonProgram = res.diskonProgram,
+                                resultB1g1 = res.b1g1,
                             )
                         }
                     },
@@ -246,8 +275,16 @@ class SaleViewModel(
                                 submitError = e.message ?: "Gagal",
                                 saleId = null,
                                 kodeVoucher = null,
+                                voucherGratis = null,
                                 transactionDeviceId = null,
                                 receiptPreview = null,
+                                resultHargaNormal = null,
+                                resultHargaBayar = null,
+                                resultDiskon = null,
+                                resultDiskonAktif = null,
+                                resultDiskonMetode = null,
+                                resultDiskonProgram = null,
+                                resultB1g1 = null,
                             )
                         }
                     },
@@ -358,8 +395,16 @@ class SaleViewModel(
                 submitSuccessMessage = null,
                 saleId = null,
                 kodeVoucher = null,
+                voucherGratis = null,
                 transactionDeviceId = null,
                 receiptPreview = null,
+                resultHargaNormal = null,
+                resultHargaBayar = null,
+                resultDiskon = null,
+                resultDiskonAktif = null,
+                resultDiskonMetode = null,
+                resultDiskonProgram = null,
+                resultB1g1 = null,
             )
         }
     }

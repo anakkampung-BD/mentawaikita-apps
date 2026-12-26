@@ -1,5 +1,25 @@
 # Release notes — OBill
 
+## 2.10.0
+
+### Ringkasan
+Dukungan program diskon hotspot dari server: harga coret + harga bayar, badge diskon, dan voucher Beli 1 Gratis 1 yang tampil di layar sukses serta struk.
+
+### Perbaikan & fitur
+- **Harga diskon di daftar paket:** Harga utama memakai `harga_bayar`; harga normal dicoret dan badge `Diskon Rp ...` tampil saat program potongan aktif.
+- **Program Beli 1 Gratis 1:** Badge `Beli 1 Gratis 1` di daftar paket, voucher bonus tampil di layar sukses transaksi dan struk.
+- **Ringkasan transaksi:** Menampilkan harga normal, diskon, harga bayar, promo B1G1, dan voucher gratis sesuai hasil perhitungan server.
+- **Struk & kirim ulang:** Struk (termasuk riwayat transaksi) memuat blok `Username Gratis` / `Password Gratis` / `Berlaku sampai` untuk transaksi B1G1.
+- **Kompatibel respons lama:** Semua field diskon bersifat tambahan; jika server belum mengirimkannya, tampilan kembali normal memakai `selling_price`.
+
+### Teknis
+- Model paket, submit_sale, dan receipt membaca field diskon baru (`harga_normal`, `harga_bayar`, `diskon`, `diskon_aktif`, `diskon_metode`, `diskon_program`, `b1g1`, `voucher_gratis`).
+- Parser fleksibel untuk uang (number/string) dan flag (angka `0/1` maupun boolean).
+- `submit_sale` menyertakan `device_id` dari paket bila tersedia.
+- Versi aplikasi: 2.10.0 (versionCode 210).
+
+---
+
 ## 2.0.9
 
 ### Ringkasan

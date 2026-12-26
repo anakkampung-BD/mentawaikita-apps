@@ -67,8 +67,8 @@ android {
         applicationId = "com.obill.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 209
-        versionName = "2.0.9"
+        versionCode = 210
+        versionName = "2.10.0"
         val obillApiBase =
             (project.findProperty("obill.api.base.url") as String?)
                 ?.trim()

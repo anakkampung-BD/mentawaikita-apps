@@ -68,7 +68,7 @@ fun ReceiptScreen(
                             .padding(16.dp),
                     ) {
                         Text(
-                            state.data!!.receiptPreview.orEmpty(),
+                            state.data!!.receiptPreviewWithGratis(),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(16.dp))

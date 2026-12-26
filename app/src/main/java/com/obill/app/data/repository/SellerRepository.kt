@@ -144,11 +144,13 @@ class SellerRepository(
     suspend fun submitSale(
         paketId: Int,
         noWa: String,
+        deviceId: String? = null,
     ): Result<SubmitSaleResponse> = runCatching {
         api.submitSale(
             SubmitSaleRequest(
                 paketId = paketId,
                 noWa = noWa,
+                deviceId = deviceId?.trim()?.takeIf { it.isNotEmpty() },
             ),
         ).also {
             if (!it.success) error(it.message ?: "Transaksi gagal")

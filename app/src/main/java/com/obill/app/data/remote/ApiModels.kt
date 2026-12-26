@@ -160,7 +160,48 @@ data class PaketItemDto(
     val hpp: String? = null,
     @SerialName("is_sync") val isSync: String? = null,
     @SerialName("is_public") val isPublic: String? = null,
-)
+    /** Program diskon dihitung server (WIB). Field lama tetap dipertahankan. */
+    @Serializable(with = FlexibleDoubleSerializer::class)
+    @SerialName("harga_normal") val hargaNormal: Double? = null,
+    @Serializable(with = FlexibleDoubleSerializer::class)
+    @SerialName("harga_bayar") val hargaBayar: Double? = null,
+    @Serializable(with = FlexibleDoubleSerializer::class)
+    val diskon: Double? = null,
+    /** `1` jika paket + lokasi masuk program diskon aktif. */
+    @Serializable(with = FlexibleIntSerializer::class)
+    @SerialName("diskon_aktif") val diskonAktif: Int? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
+    @SerialName("diskon_id") val diskonId: Int? = null,
+    /** `"potongan"`, `"b1g1"`, atau null. */
+    @SerialName("diskon_metode") val diskonMetode: String? = null,
+    @SerialName("diskon_program") val diskonProgram: String? = null,
+    /** `1` jika program Beli 1 Gratis 1 aktif untuk paket ini. */
+    @Serializable(with = FlexibleIntSerializer::class)
+    val b1g1: Int? = null,
+    @Serializable(with = FlexibleDoubleSerializer::class)
+    @SerialName("hpp_charge") val hppCharge: Double? = null,
+) {
+    val isDiskonAktif: Boolean get() = diskonAktif == 1
+    val isB1g1: Boolean get() = b1g1 == 1
+    val diskonNominal: Double get() = diskon ?: 0.0
+
+    /** Program potongan harga aktif dengan nominal > 0. */
+    val hasPotongan: Boolean get() = isDiskonAktif && diskonNominal > 0.0
+
+    /** Harga normal dari server; fallback ke `selling_price` untuk respons lama. */
+    val hargaNormalEfektif: Double?
+        get() = hargaNormal ?: sellingPrice?.trim()?.toDoubleOrNull()
+
+    /** Harga yang ditampilkan & ditagihkan ke pembeli; fallback ke `selling_price`. */
+    val hargaBayarEfektif: Double?
+        get() = hargaBayar ?: hargaNormalEfektif
+
+    /** Harga bayar sebagai string bulat (untuk struk lokal / cache offline). */
+    val hargaBayarString: String?
+        get() = hargaBayar?.let { kotlin.math.round(it).toLong().toString() }
+            ?: hargaNormal?.let { kotlin.math.round(it).toLong().toString() }
+            ?: sellingPrice
+}
 
 @Serializable
 data class HargaItemDto(
@@ -213,9 +254,25 @@ data class SubmitSaleResponse(
     val message: String? = null,
     @SerialName("sale_id") val saleId: Int? = null,
     @SerialName("kode_voucher") val kodeVoucher: String? = null,
+    /** Username voucher bonus B1G1. Kosong `""` jika bukan B1G1. */
+    @SerialName("voucher_gratis") val voucherGratis: String? = null,
     @SerialName("device_id") val deviceId: String? = null,
+    @Serializable(with = FlexibleDoubleSerializer::class)
+    @SerialName("harga_normal") val hargaNormal: Double? = null,
+    @Serializable(with = FlexibleDoubleSerializer::class)
+    @SerialName("harga_bayar") val hargaBayar: Double? = null,
+    @Serializable(with = FlexibleDoubleSerializer::class)
+    val diskon: Double? = null,
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    @SerialName("diskon_aktif") val diskonAktif: Boolean? = null,
+    @SerialName("diskon_metode") val diskonMetode: String? = null,
+    @SerialName("diskon_program") val diskonProgram: String? = null,
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val b1g1: Boolean? = null,
     @SerialName("receipt_preview") val receiptPreview: String? = null,
-)
+) {
+    val voucherGratisOrEmpty: String get() = voucherGratis?.trim().orEmpty()
+}
 
 @Serializable
 data class HistoryEnvelope(
@@ -259,7 +316,21 @@ data class ReceiptData(
     val sale: JsonObject? = null,
     @SerialName("receipt_preview") val receiptPreview: String? = null,
     @SerialName("receipt_url") val receiptUrl: String? = null,
-)
+) {
+    private fun saleField(key: String): String? {
+        val el = sale?.get(key) ?: return null
+        if (el is kotlinx.serialization.json.JsonNull) return null
+        val prim = el as? kotlinx.serialization.json.JsonPrimitive ?: return null
+        return prim.content.trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+    }
+
+    /** Voucher bonus B1G1 dari `data.sale.voucher_gratis`; kosong jika tidak ada. */
+    val voucherGratis: String get() = saleField("voucher_gratis").orEmpty()
+    val saleHargaNormal: Double? get() = saleField("harga_normal")?.toDoubleOrNull()
+    val saleDiskon: Double? get() = saleField("diskon")?.toDoubleOrNull()
+    val saleDiskonId: String? get() = saleField("diskon_id")
+    val saleDiskonMetode: String? get() = saleField("diskon_metode")
+}
 
 @Serializable
 data class ResendReceiptRequest(
