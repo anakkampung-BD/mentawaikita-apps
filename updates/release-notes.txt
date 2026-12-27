@@ -1,8 +1,9 @@
-Apa yang baru di OBill 2.10.0
+Apa yang baru di OBill 2.0.9
 
-• Daftar paket kini menampilkan program diskon dari server: harga normal dicoret dan harga bayar tampil sebagai harga utama.
-• Badge "Diskon Rp ..." muncul untuk program potongan harga, dan badge "Beli 1 Gratis 1" untuk program B1G1.
-• Transaksi Beli 1 Gratis 1 menampilkan voucher gratis di layar berhasil dan di struk.
-• Struk dari riwayat transaksi otomatis memuat voucher gratis untuk transaksi B1G1.
-• Ringkasan transaksi menampilkan harga normal, nominal diskon, harga bayar, serta promo yang berlaku.
-• Semua harga dan diskon mengikuti perhitungan server.
+• Layanan PPOB sudah bisa dipakai: jual pulsa, paket data, token listrik PLN, dan isi saldo DANA.
+• Sebelum bayar, nama pelanggan dicek otomatis agar nomor tidak salah.
+• Status transaksi jelas: menunggu, berhasil, atau gagal dari Digiflazz.
+• Token listrik bisa disalin atau dikirim lewat WhatsApp (hanya nomor token, tanpa keterangan tambahan).
+• Saldo PPOB tampil di beranda (terpisah dari saldo hotspot).
+• Katalog produk PPOB bisa diperbarui dari aplikasi (dengan jeda agar tidak terlalu sering).
+• Struk transaksi PPOB di daftar terbaru sekarang tampil dengan benar.
