@@ -59,6 +59,46 @@ val hasPlaystoreSigning =
         playstoreKeyAlias.isNotBlank() &&
         playstoreKeyPassword.isNotBlank()
 
+// —— Keystore khusus build `release` (distribusi APK in-app) ——
+// APK release harus bertanda tangan sama dengan APK 2.0.8/2.0.9 yang sudah
+// terpasang di HP seller. Rilis lama ditandatangani debug keystore mesin
+// pembuatnya; letakkan salinannya di keystore/obill-legacy-debug.keystore
+// atau atur properti obill.release.* (env OBILL_RELEASE_*).
+val legacyDebugKeystoreFile = project.rootProject.file("keystore/obill-legacy-debug.keystore")
+val releaseStoreFileRaw = resolveProp(
+    key = "obill.release.storeFile",
+    project = project,
+    localProps = localPropsForSigning,
+    envKey = "OBILL_RELEASE_STORE_FILE",
+)
+val useLegacyDebugDefaults = releaseStoreFileRaw.isBlank() && legacyDebugKeystoreFile.exists()
+val releaseStoreFile = releaseStoreFileRaw.ifBlank {
+    if (useLegacyDebugDefaults) legacyDebugKeystoreFile.absolutePath else ""
+}
+val releaseStorePassword = resolveProp(
+    key = "obill.release.storePassword",
+    project = project,
+    localProps = localPropsForSigning,
+    envKey = "OBILL_RELEASE_STORE_PASSWORD",
+).ifBlank { if (useLegacyDebugDefaults) "android" else "" }
+val releaseKeyAlias = resolveProp(
+    key = "obill.release.keyAlias",
+    project = project,
+    localProps = localPropsForSigning,
+    envKey = "OBILL_RELEASE_KEY_ALIAS",
+).ifBlank { if (useLegacyDebugDefaults) "androiddebugkey" else "" }
+val releaseKeyPassword = resolveProp(
+    key = "obill.release.keyPassword",
+    project = project,
+    localProps = localPropsForSigning,
+    envKey = "OBILL_RELEASE_KEY_PASSWORD",
+).ifBlank { if (useLegacyDebugDefaults) "android" else "" }
+val hasReleaseSigning =
+    releaseStoreFile.isNotBlank() &&
+        releaseStorePassword.isNotBlank() &&
+        releaseKeyAlias.isNotBlank() &&
+        releaseKeyPassword.isNotBlank()
+
 android {
     namespace = "com.obill.app"
     compileSdk = 35
@@ -142,12 +182,39 @@ android {
                 enableV4Signing = true
             }
         }
+        if (hasReleaseSigning) {
+            create("releaseKey") {
+                storeFile = project.rootProject.file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            // Rilis APK di-update in-app, jadi WAJIB ditandatangani dengan keystore
+            // yang sama dengan rilis sebelumnya (2.0.8/2.0.9 = legacy debug keystore).
+            // Urutan: obill.release.* → keystore/obill-legacy-debug.keystore →
+            // obill.playstore.* → debug (fallback terakhir, berisiko bentrok update).
+            signingConfig = when {
+                hasReleaseSigning -> signingConfigs.getByName("releaseKey")
+                hasPlaystoreSigning -> signingConfigs.getByName("playstore")
+                else -> {
+                    logger.warn(
+                        "PERINGATAN: keystore release belum dikonfigurasi " +
+                            "(obill.release.* / obill.playstore.*). " +
+                            "APK release akan ditandatangani debug keystore dan bisa gagal update in-app."
+                    )
+                    signingConfigs.getByName("debug")
+                }
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

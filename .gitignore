@@ -7,3 +7,9 @@
 .DS_Store
 .kotlin/
 keystore/
+# File signing / keystore — jangan pernah di-commit ke repository
+*.jks
+*.keystore
+*.p12
+*.pfx
+obill-upload.jks
